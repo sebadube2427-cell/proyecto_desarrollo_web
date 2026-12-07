@@ -364,25 +364,43 @@ cd C:\Hashicorp\Vault
 Desde la carpeta del backend:
 
 ``` powershell
-uvicorn auth_service:app --host 127.0.0.1 --port 8100
+uvicorn auth_service:app --host 127.0.0.1 --reload --port 8100
 ```
 
 **3. Clients API**
 
 ``` powershell
-uvicorn clients:app --host 127.0.0.1 --port 9000
+uvicorn clients:app --host 127.0.0.1 --reload --port 9000
 ```
 
 **4. Admin API**
 
 ``` powershell
-uvicorn admin:app --host 127.0.0.1 --port 9100
+uvicorn admin:app --host 127.0.0.1 --reload --port 9100
 ```
 
 **5. API Gateway**
 
 ``` powershell
-uvicorn gateway:app --host 127.0.0.1 --port 8000
+uvicorn gateway:app --host 127.0.0.1 --reload --port 8000
+```
+
+**6. inventory API**
+
+``` powershell
+uvicorn inventory:app --host 127.0.0.1 --reload --port 9200
+```
+
+**7. orders API**
+
+``` powershell
+uvicorn orders:app --host 127.0.0.1 --reload --port 9300
+```
+
+**8. payments API**
+
+``` powershell
+uvicorn payments:app --host 127.0.0.1 --reload --port 9400
 ```
 
 El Gateway debe iniciarse después de los demás servicios, ya que es el
