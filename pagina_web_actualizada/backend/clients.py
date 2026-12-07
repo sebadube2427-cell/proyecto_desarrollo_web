@@ -77,7 +77,8 @@ class UserProfile(BaseModel):
 
 
 async def obtener_usuario(user_id: str, devolver_usuario: bool = False):
-    # esta funcion sirve para validar que el userid es un objectid y existe en la base de datos, la validacion de permisos la hace el gateway
+    # esta funcion sirve para validar que el userid es un objectid y existe en la base de datos,
+    # la validacion de permisos la hace el gateway
     # tambien devuelve los datos del usuario si es requerido por el endpoint
     if not ObjectId.is_valid(user_id):
         raise HTTPException(
@@ -99,132 +100,6 @@ async def obtener_usuario(user_id: str, devolver_usuario: bool = False):
 
     return usuario
 
-
-@app.get("/products")
-async def get_products():
-    db = get_db()
-    coleccion = get_colection(db, "products")
-
-    productos = await coleccion.find().to_list(length=100)
-
-    for producto in productos:
-        producto["_id"] = str(producto["_id"])
-
-    return productos
-
-
-async def calcular_total(productos_pedido, coleccion_productos):
-    total = 0
-
-    for item in productos_pedido:
-        if not ObjectId.is_valid(item.producto_id):
-            raise HTTPException(
-                status_code=400,
-                detail=f"ID de producto inválido: {item.producto_id}"
-            )
-
-        producto = await coleccion_productos.find_one({
-            "_id": ObjectId(item.producto_id)
-        })
-
-        if producto is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Producto {item.producto_id} no encontrado"
-            )
-
-        if not producto.get("disponible", True):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Producto no disponible: {producto.get('nombre', item.producto_id)}"
-            )
-
-        cantidad = item.cantidad
-        total += producto["precio"] * cantidad
-
-    return total
-
-
-class ProductoPedido(BaseModel):
-    producto_id: str
-    cantidad: int = Field(gt=0)
-
-
-class Order(BaseModel):
-    productos: List[ProductoPedido] = Field(min_length=1)
-    observacion: str = ""
-    direccion: str | None = None
-
-
-@app.post("/orders", status_code=201)
-async def post_order(order: Order, user_id: str = Header(alias="X-User-ID")):
-
-    usuario = await obtener_usuario(user_id, devolver_usuario=True)
-
-    db = get_db()
-
-    coleccion_pedidos = get_colection(db, "orders")
-    coleccion_productos = get_colection(db, "products")
-
-    total = await calcular_total(
-        order.productos,
-        coleccion_productos
-    )
-
-    nuevo_order = order.model_dump()
-
-    nuevo_order["cliente_id"] = ObjectId(user_id)
-
-    nuevo_order["productos"] = []
-
-    for item in order.productos:
-        producto = await coleccion_productos.find_one({
-            "_id": ObjectId(item.producto_id)
-        })
-
-        nuevo_order["productos"].append({
-            "producto_id": item.producto_id,
-            "nombre": producto["nombre"],
-            "precio": producto["precio"],
-            "cantidad": item.cantidad
-        })
-
-    nuevo_order["direccion"] = usuario["direccion"]
-    nuevo_order["total"] = total
-    nuevo_order["estado"] = "pendiente"
-    nuevo_order["fecha"] = datetime.now(timezone.utc)
-
-    resultado = await coleccion_pedidos.insert_one(nuevo_order)
-
-    return {
-        "mensaje": "Pedido creado correctamente",
-        "id": str(resultado.inserted_id),
-        "total": total,
-        "estado": nuevo_order["estado"]
-    }
-
-
-@app.get("/orders/me")
-async def get_my_orders(
-    user_id: str = Header(alias="X-User-ID")
-):
-    await obtener_usuario(user_id)
-
-    # Conectar con MongoDB
-    db = get_db()
-    coleccion = get_colection(db, "orders")
-
-    # Buscar todos los pedidos del usuario
-    orders = await coleccion.find(
-        {"cliente_id": ObjectId(user_id)}
-    ).to_list(length=100)
-
-    # Convertir los ObjectId a string
-    for order in orders:
-        order["_id"] = str(order["_id"])
-        order["cliente_id"] = str(order["cliente_id"])
-
-    return orders
 
 password_hash = PasswordHash.recommended()
 
@@ -264,7 +139,7 @@ async def create_user(usuario: User):
     )
 
     # Datos que controla el backend
-    nuevo_usuario["rol"] = "cliente"
+    nuevo_usuario["rol"] = "user"
     nuevo_usuario["activo"] = True
     nuevo_usuario["fecha_creacion"] = datetime.now(timezone.utc)
 
@@ -457,6 +332,24 @@ async def crear_solicitud(
                 status_code=400,
                 detail="ID de pedido inválido"
             )
+
+        pedidos = get_colection(db, "orders")
+
+        pedido = await pedidos.find_one({
+            "_id": ObjectId(solicitud.pedido_id)
+        })
+
+        if pedido is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Pedido no encontrado"
+            )
+
+        if pedido.get("cliente_id") != ObjectId(user_id):
+            raise HTTPException(
+                status_code=403,
+                detail="Este pedido no te pertenece"
+    )
 
         nueva_solicitud["pedido_id"] = ObjectId(solicitud.pedido_id)
 

@@ -25,6 +25,9 @@ app = FastAPI(title="API Gateway", lifespan=lifespan)
 
 CLIENTS_API = "http://127.0.0.1:9000"
 ADMIN_API = "http://127.0.0.1:9100"
+INVENTORY_API = "http://127.0.0.1:9200"
+ORDERS_API = "http://127.0.0.1:9300"
+PAYMENTS_API = "http://127.0.0.1:9400"
 auth_service_api = "http://127.0.0.1:8100"
 app.add_middleware(
     CORSMiddleware,
@@ -45,6 +48,7 @@ app.add_middleware(
 
 
 routes = [
+                                #RUTAS DE AUTH SERVICE
     {
         "path": "login",
         "method": ["POST"],
@@ -55,7 +59,7 @@ routes = [
         "path": "logout",
         "method": ["POST"],
         "destino": auth_service_api,
-        "public": False
+        "roles": ["user", "admin"]
     },
     {
         "path": "introspect",
@@ -63,12 +67,31 @@ routes = [
         "destino": auth_service_api,
         "public": True
     },
+
+                                #RUTAS DE PRODUCTOS
+
     {
         "path": "products",
         "method": ["GET"],
-        "destino": CLIENTS_API,
+        "destino": INVENTORY_API,
         "public": True
     },
+    {
+        "path": "admin/products/{producto_id}",
+        "method": ["PATCH"],
+        "destino": INVENTORY_API,
+        "roles": ["admin"]
+    },
+    {
+        "path": "products",
+            "method": ["POST"],
+            "destino": INVENTORY_API,
+            "roles": ["admin"]
+    },
+
+ 
+                                #RUTAS DE usuarios
+
     {
         "path": "users",
         "method": ["POST"],
@@ -79,57 +102,78 @@ routes = [
         "path": "users/me",
         "method": ["GET", "PATCH"],
         "destino": CLIENTS_API,
-        "public": False
-    },
-    {
-        "path": "orders/me",
-        "method": ["GET"],
-        "destino": CLIENTS_API,
-        "public": False
-    },
-    {
-        "path": "orders",
-        "method": ["POST"],
-        "destino": CLIENTS_API,
-        "public": False
+        "roles": ["user", "admin"]
     },
     {
         "path": "solicitudes",
         "method": ["POST"],
         "destino": CLIENTS_API,
-        "public": False
+        "roles": ["user", "admin"]
+    },
+
+                                #RUTAS DE PEDIDOS
+
+    {
+        "path": "orders/me",
+        "method": ["GET"],
+        "destino": ORDERS_API,
+        "roles": ["user", "admin"]
     },
     {
-        "path": "admin/products/{producto_id}",
-        "method": ["POST", "PATCH", "PUT", "DELETE"],
-        "destino": ADMIN_API,
-        "public": False
+        "path": "orders",
+        "method": ["POST"],
+        "destino": ORDERS_API,
+        "roles": ["user", "admin"]
     },
     {
         "path": "admin/orders",
         "method": ["GET"],
-        "destino": ADMIN_API,
-        "public": False
+        "destino": ORDERS_API,
+        "roles": ["admin"]
     },
     {
         "path": "admin/orders/{pedido_id}",
         "method": ["PATCH"],
+        "destino": ORDERS_API,
+        "roles": ["admin"]
+    },
+
+                                #RUTAS DE PAGOS
+
+    {
+        "path": "payments/me",
+        "method": ["GET"],
+        "destino": PAYMENTS_API,
+        "roles": ["user", "admin"]
+    },
+    {
+        "path": "payments",
+        "method": ["GET"],
+        "destino": PAYMENTS_API,
+        "roles": ["admin"]
+    },
+    {
+        "path": "payments/{payment_id}",
+        "method": ["PATCH"],
+        "destino": PAYMENTS_API,
+        "roles": ["admin"]
+    },
+
+                                #RUTAS DE ADMIN
+    {
+        "path": "admin/ganancias",
+        "method": ["GET"],
         "destino": ADMIN_API,
-        "public": False
+        "roles": ["admin"]
     },
     {
         "path": "admin/solicitudes",
         "method": ["GET"],
         "destino": ADMIN_API,
-        "public": False
-    },
-    {
-        "path": "admin/ganancias",
-        "method": ["GET"],
-        "destino": ADMIN_API,
-        "public": False
+        "roles": ["admin"]
     }
-]
+
+    ]
 
 
 def buscar_ruta(path: str, metodo: str):
@@ -206,7 +250,7 @@ async def gateway(request: Request, path: str):
 
     async with httpx.AsyncClient() as client:
 
-        if not ruta["public"]:
+        if not ruta.get("public", False):
 
             if not cookie:
                 raise HTTPException(
@@ -242,7 +286,7 @@ async def gateway(request: Request, path: str):
                     detail="Sesión no válida o expirada"
                 )
 
-            if destino == ADMIN_API and sesion.get("rol") != "admin":
+            if sesion.get("rol") not in ruta["roles"]:
                 raise HTTPException(
                     status_code=403,
                     detail="No tienes permisos para realizar esta acción"
