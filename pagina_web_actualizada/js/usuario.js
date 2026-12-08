@@ -543,23 +543,36 @@ if (perfilPedidos) {
 async function cargarPedidos() {
 
     try {
-        const respuesta = await fetch(`${API_URL_USERS}/orders/me`, {
-            method: "GET",
-            credentials: "include"
+        const respuesta = await fetch(`${API_URL_USERS}/graphql`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            credentials: "include",
+            body: JSON.stringify({
+                query: `
+                    query {
+                        myOrders
+                    }
+                `
+            })
         });
+
+        const resultado = await respuesta.json();
 
         if (respuesta.status === 401) {
             window.location.replace("login.html");
             return;
         }
 
-        const pedidos = await respuesta.json();
-
-        if (!respuesta.ok) {
+        if (!respuesta.ok || resultado.errors) {
             throw new Error(
-                pedidos.detail || "No se pudieron cargar los pedidos."
+                resultado.errors?.[0]?.message ||
+                "No se pudieron cargar los pedidos."
             );
         }
+
+        const pedidos = resultado.data.myOrders;
 
         tarjetaPedido(pedidos, revisarBoleta);
 
