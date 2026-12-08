@@ -4,6 +4,13 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import Response
 import httpx
 from vault_client import obtener_secreto
+from strawberry.fastapi import GraphQLRouter
+from fastapi import Request
+
+try:
+    from .graphql_schema import schema
+except ImportError:
+    from graphql_schema import schema
 
 INTERNAL_SECRET = None
 
@@ -45,6 +52,43 @@ app.add_middleware(
         "Content-Type"
     ],
 )
+
+async def obtener_contexto_graphql(
+    request: Request,
+    response: Response
+):
+    user_id = None
+    rol = None
+
+    token = request.cookies.get("access_token")
+
+    if token and INTERNAL_SECRET:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
+                    f"{auth_service_api}/introspect",
+                    cookies={"access_token": token},
+                    headers={
+                        "X-Internal-Secret": INTERNAL_SECRET
+                    }
+                )
+
+            if response.status_code == 200:
+                datos = response.json()
+
+                if datos.get("active"):
+                    user_id = datos.get("user_id")
+                    rol = datos.get("rol")
+
+        except httpx.RequestError:
+            pass
+
+    return {
+        "user_id": user_id,
+        "rol": rol,
+        "internal_secret": INTERNAL_SECRET
+    }
+
 
 
 routes = [
@@ -187,6 +231,16 @@ routes = [
 
     ]
 
+
+graphql_router = GraphQLRouter(
+    schema,
+    context_getter=obtener_contexto_graphql
+)
+
+app.include_router(
+    graphql_router,
+    prefix="/api/graphql"
+)
 
 def buscar_ruta(path: str, metodo: str):
 
