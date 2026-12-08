@@ -134,6 +134,63 @@ El control de acceso se realiza en las capas superiores, mediante el Gateway y l
 
 Por lo tanto, la responsabilidad de este módulo es gestionar la conexión y facilitar el acceso a los datos, mientras que los controles de seguridad se aplican en los componentes que interactúan con las solicitudes de los usuarios.
 
+##Diagrama de componentes:
+
+flowchart TB
+    U["Usuarios<br/>Cliente / Administrador / Despachador"]
+
+    subgraph FRONT["Frontend"]
+        WEB["Página web<br/>HTML / CSS / JavaScript"]
+        WEBADMIN["Panel administrativo"]
+    end
+
+    subgraph BACK["Backend - FastAPI"]
+        GW["API Gateway<br/>Puerto 8000"]
+        GQL["GraphQL<br/>/api/graphql"]
+
+        AUTH["Auth Service<br/>8100"]
+        CLIENTS["Clients Service<br/>9000"]
+        ADMIN["Admin Service<br/>9100"]
+        INVENTORY["Inventory Service<br/>9200"]
+        ORDERS["Orders Service<br/>9300"]
+        PAYMENTS["Payments Service<br/>9400"]
+    end
+
+    subgraph INFRA["Infraestructura"]
+        DB[("MongoDB")]
+        VAULT["HashiCorp Vault"]
+    end
+
+    U --> WEB
+    U --> WEBADMIN
+    WEB -->|"REST / GraphQL"| GW
+    WEBADMIN -->|"REST / GraphQL"| GW
+
+    GW --> GQL
+    GQL -->|"HTTP REST"| ORDERS
+    GQL -->|"HTTP REST"| PAYMENTS
+
+    GW --> AUTH
+    GW --> CLIENTS
+    GW --> ADMIN
+    GW --> INVENTORY
+    GW --> ORDERS
+    GW --> PAYMENTS
+
+    AUTH --> DB
+    CLIENTS --> DB
+    ADMIN --> DB
+    INVENTORY --> DB
+    ORDERS --> DB
+    PAYMENTS --> DB
+
+    GW -.-> VAULT
+    AUTH -.-> VAULT
+    CLIENTS -.-> VAULT
+    ADMIN -.-> VAULT
+    INVENTORY -.-> VAULT
+    ORDERS -.-> VAULT
+    PAYMENTS -.-> VAULT
 
 
 # 4. Instalación, configuración y ejecución del backend
