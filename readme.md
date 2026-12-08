@@ -1,175 +1,139 @@
-Pagina web tipo ecommerce en base a el proyecto de desarrollo web y móbil unab 2026.
-corresponde al caso 7 del comercio para un restaurante peruano "Sabor Limeño", pagina responsiva que permite crear pedidos a domicilio previa creacion de cuenta 
-mirar un menu, crear solicitudes y más.
+# Sabor Limeño
 
+Página web tipo ecommerce desarrollada en el contexto de la asignatura **Desarrollo Web y Móvil UNAB 2026**.
+
+El proyecto corresponde al **caso 7**, que consiste en desarrollar una plataforma de comercio electrónico para un restaurante peruano ficticio llamado **Sabor Limeño**. La aplicación cuenta con una interfaz responsiva que permite a los clientes crear una cuenta, iniciar sesión, revisar el menú, realizar pedidos a domicilio, consultar sus compras y enviar solicitudes al restaurante. Además, dispone de un panel administrativo para gestionar productos, pedidos, pagos y solicitudes de los clientes.
 
 # Arquitectura y Diseño del Backend
 
-**Estudiante:** Sebastián Dubé\
-**Profesor:** Ernesto Vivanco\
+**Estudiante:** Sebastián Dubé
+**Profesor:** Ernesto Vivanco
 **NRC:** 8480
 
 ## Introducción
 
-El backend del sistema fue desarrollado utilizando una arquitectura
-basada en capas y servicios independientes, buscando separar las
-responsabilidades de autenticación, gestión de usuarios, administración
-y acceso a los datos. Para ello, se implementó un API Gateway como punto
-de entrada principal, encargado de gestionar las solicitudes, controlar
-el acceso y derivarlas al servicio correspondiente. Además, se
-incorporaron mecanismos de seguridad como gestión de sesiones mediante
-cookies HttpOnly, validación de permisos, almacenamiento seguro de
-secretos mediante HashiCorp Vault y conexión a MongoDB para la
-persistencia de la información.
+El backend del sistema fue desarrollado utilizando una arquitectura basada en microservicios, con el objetivo de separar las responsabilidades y facilitar el mantenimiento de los distintos componentes de la aplicación. Para ello, se implementó un API Gateway como punto de entrada principal, encargado de recibir las solicitudes del frontend, gestionar la autenticación y autorización de los usuarios y derivar cada petición al servicio correspondiente.
 
-El backend se divide en distintos archivos escritos en código Python,
-creando APIs con FastAPI y utilizando el administrador de secretos
-HashiCorp.
+El sistema cuenta con servicios independientes para autenticación, gestión de clientes, administración, inventario, pedidos y pagos. Estos servicios fueron desarrollados utilizando Python y FastAPI, mientras que MongoDB se utiliza como sistema de persistencia de datos. Adicionalmente, se incorporó HashiCorp Vault para la administración centralizada de secretos y credenciales.
 
-Junto con el backend se entregará el frontend con la mayoría de los
-requerimientos del caso 19 ya listo, por lo que es posible probar casi
-todas las funciones como crear sesión, iniciar sesión, logout, crear
-pedidos, etc., aunque no corresponda a la entrega, por lo que no está
-listo todo el frontend y siguen existiendo errores que se corregirán
-para la entrega 3.
+Como complemento a la API REST, se implementó una API GraphQL básica que permite consultar información de pedidos mediante un único endpoint, reutilizando la lógica y los endpoints existentes de los microservicios.
+
+Junto con el backend se entrega el frontend de la aplicación, que permite interactuar con las principales funcionalidades del sistema, como el registro e inicio de sesión, consulta del menú, creación de pedidos, gestión de solicitudes y operaciones administrativas.
 
 ## Gateway.py
 
-En este archivo Python se construye el gateway que redirige todas las
-solicitudes hacia los demás servicios. La variable `routes` contiene una
-lista con todas las solicitudes que se pueden hacer, junto con la API a
-la que corresponde la solicitud y si esta solicitud es privada o no (si
-se necesita una sesión activa para acceder). Esta es usada por la
-función `buscar_ruta`, la cual recibe la solicitud, busca si existe la
-ruta y a qué API corresponde.
+En este archivo se implementa el API Gateway, que funciona como punto de entrada principal para las solicitudes dirigidas al backend. Su responsabilidad es recibir las peticiones del frontend, identificar el servicio al que corresponden y gestionar las condiciones de acceso antes de reenviarlas.
 
-La función `gateway` es la encargada de procesar las solicitudes
-recibidas y determinar cómo deben ser atendidas. Primero, obtiene la
-ruta y el método HTTP de la solicitud, y utiliza `buscar_ruta` para
-comprobar si existe una configuración correspondiente. Si la ruta es
-privada, verifica que el usuario tenga una sesión activa mediante el
-servicio de autenticación y comprueba que cuente con los permisos
-necesarios para acceder al recurso. Posteriormente, agrega el
-identificador del usuario y el secreto interno requerido para la
-comunicación entre servicios, y reenvía la solicitud al microservicio
-correspondiente. Finalmente, recibe la respuesta de dicho servicio y la
-devuelve al cliente, manteniendo así un único punto de entrada para la
-comunicación con el backend.
+La variable `routes` contiene la configuración de las rutas disponibles, incluyendo el método HTTP, el servicio de destino, los permisos requeridos y si es necesario contar con una sesión activa. Esta configuración es utilizada por la función `buscar_ruta`, que identifica la ruta correspondiente a cada solicitud, incluyendo aquellas que contienen parámetros dinámicos.
+
+La función `gateway` procesa las solicitudes recibidas, consulta la configuración de rutas y verifica si el usuario cuenta con una sesión válida. Para ello, se comunica con el servicio de autenticación mediante el endpoint `introspect`. También comprueba los permisos asociados al rol del usuario antes de permitir el acceso a los recursos protegidos.
+
+Una vez validada la solicitud, el Gateway incorpora la información necesaria para la comunicación interna, como el identificador del usuario, su rol y el secreto compartido entre servicios. Posteriormente, reenvía la petición al microservicio correspondiente y devuelve su respuesta al frontend.
+
+Además de actuar como intermediario para las solicitudes REST, el Gateway integra el endpoint de GraphQL, centralizando también el acceso a las consultas de esta API.
+
+De esta manera, el frontend no necesita comunicarse directamente con cada microservicio, manteniendo un único punto de entrada y centralizando parte importante de la lógica de seguridad.
 
 ## Auth_service.py
 
-El servicio de autenticación es responsable de gestionar el inicio y
-cierre de sesión de los usuarios, así como de validar la vigencia de las
-sesiones existentes. Para ello, dispone de tres endpoints principales:
-`login`, encargado de verificar las credenciales y generar un token de
-sesión; `introspect`, que permite comprobar si una sesión sigue activa y
-obtener información del usuario, como su identificador y rol; y
-`logout`, que invalida la sesión y elimina la cookie correspondiente.
+El servicio de autenticación es responsable de gestionar el inicio y cierre de sesión de los usuarios, así como de validar la vigencia de las sesiones existentes.
 
-Los tokens de sesión se entregan mediante cookies con las propiedades
-HttpOnly, evitando que puedan ser accedidas directamente desde
-JavaScript. Además, el servicio establece un tiempo de expiración para
-las sesiones y permite verificar los roles de los usuarios para
-determinar sus permisos dentro del sistema.
+Dispone de tres endpoints principales:
 
-Finalmente, el servicio incorpora un middleware de seguridad que valida
-el secreto interno obtenido desde HashiCorp Vault, permitiendo que
-únicamente las solicitudes provenientes del Gateway, que conocen dicho
-secreto, puedan acceder a sus endpoints.
+- `login`: verifica las credenciales del usuario y genera un token de sesión.
+- `introspect`: permite comprobar si una sesión continúa activa y obtener información asociada al usuario, como su identificador y rol.
+- `logout`: invalida la sesión y elimina la cookie correspondiente.
+
+Los tokens de sesión se entregan mediante cookies con la propiedad `HttpOnly`, evitando que puedan ser accedidos directamente desde JavaScript. Además, las sesiones cuentan con un tiempo de expiración definido.
+
+Finalmente, el servicio incorpora un middleware de seguridad que valida el secreto interno obtenido desde HashiCorp Vault. Esto permite restringir el acceso a sus endpoints a las solicitudes que provienen de componentes autorizados del backend.
 
 ## Clients.py
 
-El servicio Clients contiene los endpoints destinados a los usuarios del
-sistema, permitiéndoles realizar las operaciones habituales de la
-plataforma. Entre sus funcionalidades se encuentran el registro de
-nuevas cuentas, la consulta y modificación de datos personales, la
-creación de pedidos, la consulta del historial de compras y el envío de
-solicitudes, como reservas de mesa, anulaciones de compras u otras
-peticiones.
+El servicio Clients contiene los endpoints destinados a las operaciones que pueden realizar los usuarios del sistema desde su cuenta.
 
-Para garantizar la integridad de la información, se utilizan modelos de
-validación de Pydantic (`BaseModel`), que definen los campos y tipos de
-datos que cada solicitud puede recibir. De esta manera, se evita que los
-usuarios puedan enviar o modificar información que no les corresponde,
-como asignarse el rol de administrador o alterar directamente los
-precios de los productos. Los datos que deben ser determinados por el
-sistema, como los identificadores, roles, estados y totales de los
-pedidos, son generados o calculados directamente en el backend.
+Entre sus funcionalidades se encuentran el registro de nuevas cuentas, la consulta y modificación de datos personales y el envío de solicitudes al restaurante, como solicitudes de contacto o anulación de pedidos.
 
-Finalmente, al igual que los demás microservicios, incorpora un
-middleware de seguridad que valida el secreto interno obtenido desde
-HashiCorp Vault, rechazando las solicitudes que no provengan del Gateway
-autorizado.
+Para garantizar la integridad de la información, se utilizan modelos de validación de Pydantic (`BaseModel`), que definen los campos y tipos de datos que pueden recibirse en cada solicitud. Esto permite restringir la información que los usuarios pueden enviar o modificar, evitando, por ejemplo, que puedan asignarse roles administrativos o alterar directamente los precios de los productos.
+
+Los datos que deben ser determinados por el sistema, como identificadores, roles, estados y totales de los pedidos, son generados o calculados directamente en el backend.
+
+Al igual que los demás microservicios, incorpora un middleware que valida el secreto interno obtenido desde HashiCorp Vault, rechazando las solicitudes que no incluyan las credenciales de comunicación correspondientes.
 
 ## Admin.py
 
-El servicio Admin contiene los endpoints destinados exclusivamente a las
-operaciones administrativas del sistema, a las cuales los usuarios con
-rol de cliente no deben tener acceso. Entre sus funcionalidades se
-encuentran la modificación de precios y disponibilidad de los productos,
-la consulta de ventas en determinados periodos, la actualización del
-estado de los pedidos de pendiente de pago a pagado y la revisión de
-solicitudes realizadas por los clientes.
+El servicio Admin contiene los endpoints destinados a las operaciones administrativas del sistema, separando estas funcionalidades de aquellas disponibles para los clientes.
 
-Al igual que en Clients, se utilizan modelos Pydantic (`BaseModel`) para
-validar y restringir los datos que pueden recibirse en cada solicitud.
-Esto permite limitar las operaciones disponibles incluso para los
-administradores, evitando modificaciones indebidas, como alterar
-arbitrariamente los datos de un pedido o una solicitud en perjuicio del
-cliente.
+Entre sus principales funcionalidades se encuentra la consulta de ventas y ganancias en determinados períodos y la revisión de solicitudes realizadas por los clientes.
 
-En cuanto a la seguridad, el servicio incorpora un middleware que valida
-el secreto interno obtenido desde HashiCorp Vault, rechazando las
-solicitudes que no incluyan el secreto correspondiente. Además, es
-importante destacar que este microservicio no realiza directamente la
-autenticación ni la autorización de los usuarios. Estas
-responsabilidades recaen en el API Gateway, que verifica la existencia
-de una sesión activa y comprueba que el usuario tenga el rol de
-administrador antes de permitir el acceso a los endpoints de este
-servicio. De esta forma, se centraliza el control de acceso y se evita
-duplicar la lógica de autenticación en los distintos microservicios.
+Para validar la información recibida, se utilizan modelos Pydantic (`BaseModel`), que permiten definir los campos y valores aceptados para cada operación. Esto ayuda a evitar modificaciones indebidas sobre los datos del sistema.
+
+Este microservicio no realiza directamente la autenticación de los usuarios. Esa responsabilidad recae en el API Gateway, que verifica la existencia de una sesión activa y comprueba que el usuario tenga los permisos administrativos necesarios antes de permitir el acceso a sus endpoints.
+
+Además, incorpora un middleware que valida el secreto interno obtenido desde HashiCorp Vault, asegurando que las solicitudes provengan de un componente autorizado del backend.
+
+## Inventory.py
+
+El servicio Inventory se encarga de gestionar las operaciones relacionadas con el inventario de productos del restaurante.
+
+Entre sus funcionalidades se encuentra la consulta de los productos disponibles para los clientes, así como las operaciones administrativas relacionadas con su disponibilidad. Esto permite mantener separado el manejo del catálogo de productos de otras responsabilidades del sistema, como la gestión de pedidos o pagos.
+
+Al igual que los demás microservicios, utiliza MongoDB para acceder a la información persistente y modelos de Pydantic para validar los datos recibidos. También incorpora un middleware de seguridad que verifica el secreto interno obtenido desde HashiCorp Vault.
+
+## Orders.py
+
+El servicio Orders se encarga de gestionar las operaciones relacionadas con los pedidos realizados por los clientes.
+
+Entre sus principales funcionalidades se encuentran la creación de pedidos, la consulta del historial de compras de un usuario y la consulta administrativa de los pedidos registrados en el sistema. También permite gestionar los cambios de estado de los pedidos y consultar aquellos que requieren seguimiento para su despacho.
+
+Al momento de crear un pedido, el backend procesa la información recibida y determina los datos correspondientes al pedido, evitando depender de valores enviados directamente por el frontend para información sensible, como los totales o los estados.
+
+El servicio utiliza MongoDB para almacenar y consultar los pedidos, además de modelos Pydantic para validar las solicitudes. Su acceso se encuentra protegido mediante el secreto interno compartido entre los servicios del backend.
+
+## Payments.py
+
+El servicio Payments se encarga de gestionar la información relacionada con los pagos de los pedidos.
+
+Entre sus funcionalidades se encuentran la creación de registros de pago, la consulta de pagos asociados a un pedido y la consulta administrativa de los pagos registrados. También permite gestionar la información necesaria para representar el comprobante de pago asociado a una compra.
+
+Los pagos de este proyecto tienen carácter simulado, por lo que no se realiza una integración con entidades bancarias ni con plataformas externas de procesamiento de pagos. Su propósito es representar el flujo de pago dentro de la aplicación y mantener un registro de las transacciones realizadas.
+
+La información se almacena en MongoDB y se valida mediante modelos Pydantic. Al igual que los demás microservicios, el acceso a sus endpoints se encuentra protegido mediante el secreto interno obtenido desde HashiCorp Vault.
+
+## Graphql_schema.py
+
+Este módulo contiene la definición del esquema GraphQL del sistema, implementado utilizando la biblioteca Strawberry.
+
+Su objetivo es ofrecer una alternativa a las consultas REST tradicionales, permitiendo solicitar información mediante un único endpoint y seleccionar los datos que se necesitan.
+
+Actualmente, dispone de consultas para obtener los pedidos del usuario autenticado (`myOrders`), consultar todos los pedidos registrados (`orders`) y obtener los pagos del sistema (`payments`).
+
+Los resolvers de GraphQL no acceden directamente a MongoDB, sino que realizan solicitudes HTTP a los endpoints REST de los microservicios Orders y Payments. De esta manera, se reutiliza la lógica de negocio y las validaciones existentes, evitando duplicar operaciones o implementar una segunda capa de acceso a los datos.
+
+La autenticación se realiza utilizando la sesión del usuario, recibida mediante la cookie correspondiente y validada a través del servicio Auth. Además, las consultas administrativas comprueban que el usuario tenga el rol requerido.
 
 ## Vault_client.py
 
-Este módulo se encarga de establecer la comunicación entre los servicios
-del backend y HashiCorp Vault, utilizado como administrador centralizado
-de secretos. Para ello, implementa la función `obtener_secreto`, que
-permite recuperar credenciales y claves almacenadas de forma segura,
-evitando tener que escribir información sensible directamente en el
-código fuente.
+Este módulo se encarga de establecer la comunicación entre los servicios del backend y HashiCorp Vault, utilizado como administrador centralizado de secretos.
 
-La función crea un cliente de Vault utilizando las variables de entorno
-`VAULT_ADDR` y `VAULT_TOKEN`, verifica que la autenticación sea válida y
-posteriormente consulta el secreto solicitado dentro del motor de
-almacenamiento KV versión 2. Finalmente, devuelve el valor
-correspondiente al nombre indicado, permitiendo que los distintos
-microservicios obtengan los secretos que necesitan durante su
-inicialización.
+Para ello, implementa la función `obtener_secreto`, que permite recuperar credenciales y claves almacenadas de forma segura, evitando tener que escribir información sensible directamente en el código fuente.
+
+La función crea un cliente de Vault utilizando las variables de entorno `VAULT_ADDR` y `VAULT_TOKEN`, verifica que la autenticación sea válida y posteriormente consulta el secreto solicitado dentro del motor de almacenamiento KV versión 2.
+
+Finalmente, devuelve el valor correspondiente al nombre indicado, permitiendo que los distintos microservicios obtengan los secretos que necesitan durante su inicialización.
 
 ## Database.py
 
-Este módulo se encarga de establecer y administrar la conexión con la
-base de datos MongoDB, utilizando el controlador asíncrono oficial de
-PyMongo (`AsyncMongoClient`). En él se define la dirección de conexión,
-el nombre de la base de datos y las funciones auxiliares `get_db()` y
-`get_colection()`, que permiten obtener la instancia de la base de datos
-y acceder a sus respectivas colecciones desde los distintos
-microservicios.
+Este módulo se encarga de establecer y administrar la conexión con la base de datos MongoDB, utilizando el controlador asíncrono `AsyncMongoClient` de PyMongo.
 
-Respecto a la seguridad, este archivo no implementa mecanismos propios
-de autenticación o autorización, ya que no constituye un servicio ni un
-punto de entrada accesible para los usuarios, sino un módulo interno de
-infraestructura utilizado exclusivamente por el backend. El control de
-acceso se realiza en las capas superiores, mediante el Gateway y los
-microservicios, que validan las solicitudes y determinan qué operaciones
-pueden ejecutarse sobre los datos. Además, MongoDB se mantiene como un
-servicio independiente dentro del entorno local de desarrollo, sin
-exponer sus operaciones directamente al frontend.
+En él se define la dirección de conexión, el nombre de la base de datos y las funciones auxiliares `get_db()` y `get_colection()`, que permiten obtener la instancia de la base de datos y acceder a sus respectivas colecciones desde los distintos microservicios.
 
-Por lo tanto, la responsabilidad de este módulo es gestionar la conexión
-y facilitar el acceso a los datos, mientras que los controles de
-seguridad se aplican en los componentes que interactúan con las
-solicitudes de los usuarios.
+Este archivo no implementa mecanismos propios de autenticación o autorización, ya que no constituye un servicio ni un punto de entrada accesible para los usuarios, sino un módulo interno de infraestructura utilizado exclusivamente por el backend.
+
+El control de acceso se realiza en las capas superiores, mediante el Gateway y los microservicios, que validan las solicitudes y determinan qué operaciones pueden ejecutarse sobre los datos. Además, MongoDB se mantiene como un servicio independiente dentro del entorno de desarrollo, sin exponer sus operaciones directamente al frontend.
+
+Por lo tanto, la responsabilidad de este módulo es gestionar la conexión y facilitar el acceso a los datos, mientras que los controles de seguridad se aplican en los componentes que interactúan con las solicitudes de los usuarios.
+
 
 # 4. Instalación, configuración y ejecución del backend
 
