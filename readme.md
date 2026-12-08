@@ -135,6 +135,7 @@ El control de acceso se realiza en las capas superiores, mediante el Gateway y l
 Por lo tanto, la responsabilidad de este módulo es gestionar la conexión y facilitar el acceso a los datos, mientras que los controles de seguridad se aplican en los componentes que interactúan con las solicitudes de los usuarios.
 
 
+
 # 4. Instalación, configuración y ejecución del backend
 
 ## 4.1. Requisitos previos
