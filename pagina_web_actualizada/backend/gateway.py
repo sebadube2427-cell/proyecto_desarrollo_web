@@ -138,7 +138,7 @@ routes = [
         "roles": ["admin"]
     },
     {
-        "path": "/despacho",
+        "path": "despacho",
         "method": ["GET"],
         "destino": ORDERS_API,
         "roles": ["admin","despachador"]
