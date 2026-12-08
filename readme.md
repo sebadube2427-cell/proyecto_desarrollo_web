@@ -136,61 +136,8 @@ Por lo tanto, la responsabilidad de este módulo es gestionar la conexión y fac
 
 ##Diagrama de componentes:
 
-flowchart TB
-    U["Usuarios<br/>Cliente / Administrador / Despachador"]
+<img width="2144" height="2658" alt="mermaid-diagram" src="https://github.com/user-attachments/assets/90b4f6e2-021e-492d-9f7a-6e002c77f6b1" />
 
-    subgraph FRONT["Frontend"]
-        WEB["Página web<br/>HTML / CSS / JavaScript"]
-        WEBADMIN["Panel administrativo"]
-    end
-
-    subgraph BACK["Backend - FastAPI"]
-        GW["API Gateway<br/>Puerto 8000"]
-        GQL["GraphQL<br/>/api/graphql"]
-
-        AUTH["Auth Service<br/>8100"]
-        CLIENTS["Clients Service<br/>9000"]
-        ADMIN["Admin Service<br/>9100"]
-        INVENTORY["Inventory Service<br/>9200"]
-        ORDERS["Orders Service<br/>9300"]
-        PAYMENTS["Payments Service<br/>9400"]
-    end
-
-    subgraph INFRA["Infraestructura"]
-        DB[("MongoDB")]
-        VAULT["HashiCorp Vault"]
-    end
-
-    U --> WEB
-    U --> WEBADMIN
-    WEB -->|"REST / GraphQL"| GW
-    WEBADMIN -->|"REST / GraphQL"| GW
-
-    GW --> GQL
-    GQL -->|"HTTP REST"| ORDERS
-    GQL -->|"HTTP REST"| PAYMENTS
-
-    GW --> AUTH
-    GW --> CLIENTS
-    GW --> ADMIN
-    GW --> INVENTORY
-    GW --> ORDERS
-    GW --> PAYMENTS
-
-    AUTH --> DB
-    CLIENTS --> DB
-    ADMIN --> DB
-    INVENTORY --> DB
-    ORDERS --> DB
-    PAYMENTS --> DB
-
-    GW -.-> VAULT
-    AUTH -.-> VAULT
-    CLIENTS -.-> VAULT
-    ADMIN -.-> VAULT
-    INVENTORY -.-> VAULT
-    ORDERS -.-> VAULT
-    PAYMENTS -.-> VAULT
 
 
 # 4. Instalación, configuración y ejecución del backend
