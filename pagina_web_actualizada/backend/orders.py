@@ -197,7 +197,7 @@ async def get_my_orders(
 
 
 class OrderUpdate(BaseModel):
-    estado: Literal["pagado"]
+    estado: Literal["entregado", "devuelto"]
 
 
 @app.patch("/admin/orders/{pedido_id}")
@@ -213,12 +213,23 @@ async def update_order(
             detail="ID de pedido inválido"
         )
 
+    # Obtener información del usuario
+    usuario = await obtener_usuario(user_id, devolver_usuario=True)
+    rol = usuario["rol"]
+
+    if rol not in ["admin", "despachador"]:
+        raise HTTPException(
+            status_code=403,
+            detail="No tienes permisos para modificar pedidos"
+        )
+
     db = get_db()
     coleccion = get_colection(db, "orders")
 
-    # Buscar el pedido y comprobar su estado actual
+    pedido_oid = ObjectId(pedido_id)
+
     pedido = await coleccion.find_one({
-        "_id": ObjectId(pedido_id)
+        "_id": pedido_oid
     })
 
     if pedido is None:
@@ -227,22 +238,39 @@ async def update_order(
             detail="Pedido no encontrado"
         )
 
-    if pedido["estado"] != "pendiente":
+    estado_actual = pedido["estado"]
+    estado_nuevo = cambios.estado
+
+    # Validar transiciones según el rol
+    if rol == "admin":
+        transiciones = {
+            "pendiente": ["pagado"],
+            "pagado": ["devuelto"]
+        }
+
+    elif rol == "despachador":
+        transiciones = {
+            "pagado": ["entregado"]
+        }
+
+    estados_permitidos = transiciones.get(estado_actual, [])
+
+    if estado_nuevo not in estados_permitidos:
         raise HTTPException(
             status_code=400,
-            detail="Solo se pueden confirmar pedidos pendientes de pago"
+            detail=f"No puedes cambiar el pedido de '{estado_actual}' a '{estado_nuevo}'"
         )
 
-    # Actualizar estado
-    cambios_pedido = cambios.model_dump(exclude_unset=True)
-
+    # Actualizar comprobando nuevamente el estado actual
     resultado = await coleccion.update_one(
         {
-            "_id": ObjectId(pedido_id),
-            "estado": "pendiente"
+            "_id": pedido_oid,
+            "estado": estado_actual
         },
         {
-            "$set": cambios_pedido
+            "$set": {
+                "estado": estado_nuevo
+            }
         }
     )
 
@@ -253,9 +281,10 @@ async def update_order(
         )
 
     return {
-        "mensaje": "Pago confirmado correctamente",
+        "mensaje": "Estado del pedido actualizado correctamente",
         "pedido_id": pedido_id,
-        "estado": "pagado"
+        "estado_anterior": estado_actual,
+        "estado": estado_nuevo
     }
 
 
@@ -275,3 +304,22 @@ async def get_orders(
         order['cliente_id'] = str(order['cliente_id'])
 
     return orders
+
+
+@app.get("/despacho")
+async def get_despachos(
+    user_id: str = Header(alias="X-User-ID")
+):
+    db = get_db()
+    coleccion = get_colection(db, "payments")
+
+    boletas = await coleccion.find({
+        "estado_entrega": "pendiente"
+    }).to_list(length=100)
+
+    for boleta in boletas:
+        boleta["_id"] = str(boleta["_id"])
+        boleta["order_id"] = str(boleta["order_id"])
+        boleta["cliente_id"] = str(boleta["cliente_id"])
+
+    return boletas

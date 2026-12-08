@@ -13,6 +13,7 @@ from fastapi import (
 from typing import Literal
 from bson import ObjectId
 from database import get_colection, get_db
+from zoneinfo import ZoneInfo
 
 # fastapi
 
@@ -73,25 +74,25 @@ async def obtener_usuario(user_id: str, devolver_usuario: bool = False):
 
     
 class Payment(BaseModel):
-    order_id: str
     metodo_pago: Literal["transferencia", "tarjeta", "efectivo"]
 
 class PaymentUpdate(BaseModel):
     estado_entrega: Literal[
         "pendiente",
-        "en_preparacion",
-        "en_camino",
         "entregado"
     ]
 
-@app.post("/payments", status_code=201)
+
+
+@app.post("/payments/{pedido_id}", status_code=201)
 async def post_payment(
+    pedido_id: str,
     payment: Payment,
     user_id: str = Header(alias="X-User-ID")
 ):
     usuario = await obtener_usuario(user_id, devolver_usuario=True)
 
-    if not ObjectId.is_valid(payment.order_id):
+    if not ObjectId.is_valid(pedido_id):
         raise HTTPException(
             status_code=400,
             detail="ID de pedido inválido"
@@ -102,7 +103,7 @@ async def post_payment(
     coleccion_pedidos = get_colection(db, "orders")
     coleccion_payments = get_colection(db, "payments")
 
-    order_id = ObjectId(payment.order_id)
+    order_id = ObjectId(pedido_id)
 
     pedido = await coleccion_pedidos.find_one({
         "_id": order_id
@@ -131,22 +132,40 @@ async def post_payment(
             detail="Este pedido ya tiene un pago registrado"
         )
 
-    fecha_actual = datetime.now(timezone.utc)
+    fecha_actual = datetime.now(ZoneInfo("America/Santiago"))
 
+    # Calcular subtotal e IVA (el total ya incluye IVA)
+    total = round(float(pedido["total"]))
+    subtotal = round(total / 1.19)
+    iva = total - subtotal
+
+    # Generar número de boleta
+    numero_boleta = (
+        f"BOL-{fecha_actual.strftime('%Y%m%d')}-{ObjectId()}"
+    )
+
+    # Datos completos de la boleta
+    boleta = {
+        "numero_boleta": numero_boleta,
+        "fecha_emision": fecha_actual,
+        "productos": pedido["productos"],
+        "direccion": pedido["direccion"],
+        "subtotal": subtotal,
+        "iva": iva,
+        "total": total,
+        "metodo_pago": payment.metodo_pago
+    }
+
+    # Registrar pago y boleta
     nuevo_payment = {
-        "numero_boleta": f"BOL-{fecha_actual.strftime('%Y%m%d')}-{ObjectId()}",
         "order_id": order_id,
         "cliente_id": ObjectId(user_id),
 
-        # Datos del pedido
-        "productos": pedido["productos"],
-        "direccion": pedido["direccion"],
-        "total": pedido["total"],
-        "observacion": pedido.get("observacion", ""),
+        # Datos de la boleta
+        **boleta,
 
-        # Datos del pago
-        "metodo_pago": payment.metodo_pago,
-        "fecha_pago": fecha_actual,
+        # Datos adicionales del pedido
+        "observacion": pedido.get("observacion", ""),
 
         # Datos de entrega
         "estado_entrega": "pendiente"
@@ -158,37 +177,41 @@ async def post_payment(
         "mensaje": "Pago realizado correctamente",
         "payment_id": str(resultado.inserted_id),
         "boleta": {
-            "numero_boleta": nuevo_payment["numero_boleta"],
-            "fecha_emision": fecha_actual,
-            "productos": nuevo_payment["productos"],
-            "direccion": nuevo_payment["direccion"],
-            "subtotal": round(pedido["total"] / 1.19),
-            "iva": pedido["total"] - round(pedido["total"] / 1.19),
-            "total": pedido["total"],
-            "metodo_pago": payment.metodo_pago
+            **boleta
         }
     }
 
 
-
-@app.get("/payments/me")
-async def get_my_payments(
+@app.get("/payments/{order_id}")
+async def get_payment_by_order(
+    order_id: str,
     user_id: str = Header(alias="X-User-ID")
 ):
+    if not ObjectId.is_valid(order_id):
+        raise HTTPException(
+            status_code=400,
+            detail="ID de pedido inválido"
+        )
+
     db = get_db()
     coleccion = get_colection(db, "payments")
 
-    payments = await coleccion.find({
+    payment = await coleccion.find_one({
+        "order_id": ObjectId(order_id),
         "cliente_id": ObjectId(user_id)
-    }).sort("fecha_pago", -1).to_list(length=100)
+    })
 
-    for payment in payments:
-        payment["_id"] = str(payment["_id"])
-        payment["order_id"] = str(payment["order_id"])
-        payment["cliente_id"] = str(payment["cliente_id"])
+    if payment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No se encontró una boleta asociada a este pedido"
+        )
 
-    return payments
+    payment["_id"] = str(payment["_id"])
+    payment["order_id"] = str(payment["order_id"])
+    payment["cliente_id"] = str(payment["cliente_id"])
 
+    return payment
 
 
 @app.get("/payments")
@@ -222,16 +245,9 @@ async def get_payments(
 @app.patch("/payments/{payment_id}")
 async def update_payment(
     payment_id: str,
-    payment: PaymentUpdate,
-    user_id: str = Header(alias="X-User-ID")
+    payment: PaymentUpdate
 ):
-    usuario = await obtener_usuario(user_id, devolver_usuario=True)
 
-    if usuario["rol"] != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="No tienes permisos para realizar esta acción"
-        )
 
     if not ObjectId.is_valid(payment_id):
         raise HTTPException(

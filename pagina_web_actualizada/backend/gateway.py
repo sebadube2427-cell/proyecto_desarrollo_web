@@ -137,12 +137,24 @@ routes = [
         "destino": ORDERS_API,
         "roles": ["admin"]
     },
+    {
+        "path": "/despacho",
+        "method": ["GET"],
+        "destino": ORDERS_API,
+        "roles": ["admin","despachador"]
+    },
 
                                 #RUTAS DE PAGOS
 
     {
-        "path": "payments/me",
+        "path": "payments/{order_id}",
         "method": ["GET"],
+        "destino": PAYMENTS_API,
+        "roles": ["user", "admin"]
+    },
+    {
+        "path": "payments/{order_id}",
+        "method": ["POST"],
         "destino": PAYMENTS_API,
         "roles": ["user", "admin"]
     },
@@ -156,7 +168,7 @@ routes = [
         "path": "payments/{payment_id}",
         "method": ["PATCH"],
         "destino": PAYMENTS_API,
-        "roles": ["admin"]
+        "roles": ["admin","despachador"]
     },
 
                                 #RUTAS DE ADMIN

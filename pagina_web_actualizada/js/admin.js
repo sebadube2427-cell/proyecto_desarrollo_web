@@ -436,7 +436,7 @@ function formatearMoneda(valor) {
 async function confirmarPagoPedido(pedidoId, boton) {
 
     const confirmar = confirm(
-        "¿Estás seguro de que deseas confirmar el pago de este pedido?"
+        "¿Estás seguro de que deseas confirmar la devolucion de este pedido?"
     );
 
     if (!confirmar) return;
@@ -458,7 +458,7 @@ async function confirmarPagoPedido(pedidoId, boton) {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    estado: "pagado"
+                    estado: "devuelto"  // Cambiado a "devuelto" según la nueva definición del modelo
                 })
             }
         );

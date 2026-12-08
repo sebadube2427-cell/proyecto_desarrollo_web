@@ -343,6 +343,30 @@ async function verificarRolAdmin() {
         document.getElementById("btn_admin").style.display = "inline-block";
     }
 }
+
+async function verificarRolDespacho() {
+    try {
+        const respuesta = await fetch("http://127.0.0.1:8000/api/introspect", {
+            method: "POST",
+            credentials: "include"
+        });
+
+        const sesion = await respuesta.json();
+
+        if (
+            sesion.active &&
+            ["admin", "despachador"].includes(sesion.rol)
+        ) {
+            document.getElementById("seccion_despacho").style.display = "block";
+
+            cargarDespachos();
+        }
+
+    } catch (error) {
+        console.error("Error verificando permisos de despacho:", error);
+    }
+}
+
 if (document.getElementById("btn_admin")) {
     verificarRolAdmin();
 }
@@ -537,11 +561,39 @@ async function cargarPedidos() {
             );
         }
 
-        // Enviar los pedidos a ui.js
-        tarjetaPedido(pedidos);
+        tarjetaPedido(pedidos, revisarBoleta);
 
     } catch (error) {
         console.error("Error al cargar los pedidos:", error);
+    }
+}
+
+
+async function revisarBoleta(orderId) {
+
+    try {
+        const respuesta = await fetch(
+            `${API_URL_USERS}/payments/${orderId}`,
+            {
+                method: "GET",
+                credentials: "include"
+            }
+        );
+
+        const data = await respuesta.json();
+
+        if (!respuesta.ok) {
+            throw new Error(
+                data.detail || "No se pudo obtener la boleta."
+            );
+        }
+
+        // Mostrar boleta
+        mostrarBoleta(data);
+
+    } catch (error) {
+        console.error("Error al consultar la boleta:", error);
+        alert(error.message);
     }
 }
 //envia solicitudes al backend como un modulo de ayuda en linea. 
@@ -638,3 +690,148 @@ async function solicitarAnulacion(pedidoId) {
         alert(error.message);
     }
 }
+
+
+async function cargarDespachos() {
+    const contenedor = document.getElementById("lista_despachos");
+
+    try {
+        const respuesta = await fetch("http://127.0.0.1:8000/api/despacho", {
+            method: "GET",
+            credentials: "include"
+        });
+
+        if (!respuesta.ok) {
+            throw new Error("No se pudieron obtener los despachos");
+        }
+
+        const boletas = await respuesta.json();
+
+        contenedor.innerHTML = "";
+
+        if (boletas.length === 0) {
+            contenedor.innerHTML = `
+                <p class="text-center text-muted mb-0">
+                    No hay pedidos pendientes de despacho.
+                </p>
+            `;
+            return;
+        }
+
+        boletas.forEach(boleta => {
+
+            const tarjeta = document.createElement("div");
+            tarjeta.className = "card mb-3 border-secondary";
+
+            const productosHTML = boleta.productos.map(producto => `
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>${producto.nombre || producto.nombre_producto || "Producto"}</span>
+                    <span>Cantidad: ${producto.cantidad || 1}</span>
+                </li>
+            `).join("");
+
+            tarjeta.innerHTML = `
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="card-title mb-0">
+                            ${boleta.numero_boleta}
+                        </h5>
+
+                        <span class="badge bg-warning text-dark">
+                            Pendiente
+                        </span>
+                    </div>
+
+                    <p class="mb-1">
+                        <strong>Dirección:</strong> ${boleta.direccion}
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Fecha:</strong>
+                        ${new Date(boleta.fecha_emision).toLocaleString("es-CL")}
+                    </p>
+
+                    <p class="mb-1">
+                        <strong>Método de pago:</strong> ${boleta.metodo_pago}
+                    </p>
+
+                    <p class="mb-3">
+                        <strong>Total:</strong>
+                        $${boleta.total.toLocaleString("es-CL")}
+                    </p>
+
+                    <h6>Productos:</h6>
+
+                    <ul class="list-group mb-3">
+                        ${productosHTML}
+                    </ul>
+
+                    ${boleta.observacion ? `
+                        <p><strong>Observaciones:</strong> ${boleta.observacion}</p>
+                    ` : ""}
+
+                    <button
+                        class="btn btn-success"
+                        onclick="marcarEntregado('${boleta._id}')">
+                        Marcar como entregado
+                    </button>
+
+                </div>
+            `;
+
+            contenedor.appendChild(tarjeta);
+        });
+
+    } catch (error) {
+        console.error("Error cargando despachos:", error);
+
+        contenedor.innerHTML = `
+            <p class="text-danger">
+                Error al cargar los pedidos pendientes.
+            </p>
+        `;
+    }
+}
+
+async function marcarEntregado(payment_id) {
+
+    const confirmar = confirm("¿Confirmas que este pedido fue entregado?");
+
+    if (!confirmar) return;
+
+    try {
+        const respuesta = await fetch(
+            `http://127.0.0.1:8000/api/payments/${payment_id}`,
+            {
+                method: "PATCH",
+                credentials: "include",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    estado_entrega: "entregado"
+                })
+            }
+        );
+
+        const resultado = await respuesta.json();
+
+        if (!respuesta.ok) {
+            alert(resultado.detail || "Error al actualizar el despacho");
+            return;
+        }
+
+        alert("Pedido marcado como entregado correctamente.");
+
+        // Actualizar las tarjetas
+        cargarDespachos();
+
+    } catch (error) {
+        console.error("Error actualizando despacho:", error);
+        alert("No se pudo actualizar el estado del pedido.");
+    }
+}
+document.addEventListener("DOMContentLoaded", () => {
+    verificarRolDespacho();
+});

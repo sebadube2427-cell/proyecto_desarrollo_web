@@ -136,6 +136,253 @@
 }
 
 
+/* ==============================
+   TARJETA DE PAGO
+============================== */
+
+.tarjeta-pago {
+    width: 100%;
+    max-width: 480px;
+    margin: 30px auto;
+    padding: 32px;
+    background: var(--porcelain);
+    border: 1px solid var(--pale-oak);
+    border-radius: 16px;
+    box-shadow: 0 8px 25px rgba(63, 75, 59, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    box-sizing: border-box;
+}
+
+.tarjeta-pago h3 {
+    color: var(--dark-wine);
+    font-size: 1.6rem;
+    text-align: center;
+    margin: 0 0 5px;
+}
+
+.tarjeta-pago p {
+    color: var(--granite);
+    font-size: 1rem;
+    margin: 0;
+}
+
+.tarjeta-pago p strong {
+    color: var(--dark-wine);
+    font-size: 1.4rem;
+}
+
+.tarjeta-pago label {
+    color: var(--granite);
+    font-weight: 600;
+    margin-bottom: -10px;
+}
+
+.tarjeta-pago select {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--pale-oak);
+    border-radius: 8px;
+    background: var(--soft-linen);
+    color: var(--granite);
+    font-size: 1rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.tarjeta-pago select:focus {
+    border-color: var(--olive-leaf);
+    box-shadow: 0 0 0 3px rgba(99, 107, 47, 0.15);
+}
+
+.tarjeta-pago button {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 8px;
+    background: var(--dark-wine);
+    color: var(--porcelain);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.tarjeta-pago button:hover {
+    background: var(--brown-red);
+    transform: translateY(-2px);
+}
+
+.tarjeta-pago button:disabled {
+    background: var(--pale-oak);
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* Responsive */
+@media (max-width: 576px) {
+    .tarjeta-pago {
+        padding: 24px 18px;
+        margin: 20px auto;
+    }
+}
+
+/* ==============================
+   BOLETA ELECTRÓNICA
+============================== */
+
+#contenedor-boleta {
+    width: 100%;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+.boleta {
+    width: 100%;
+    max-width: 550px;
+    margin: 30px auto;
+    padding: 0;
+    background: var(--porcelain);
+    border: 1px solid var(--pale-oak);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 8px 30px rgba(63, 75, 59, 0.14);
+    color: var(--granite);
+}
+
+/* Encabezado */
+
+.boleta h2 {
+    background: var(--dark-wine);
+    color: var(--porcelain);
+    text-align: center;
+    padding: 25px 15px;
+    margin: 0 0 20px;
+    font-size: 1.7rem;
+}
+
+.boleta > p,
+.boleta > h3,
+.boleta > hr,
+.boleta .boleta-producto {
+    margin-left: 28px;
+    margin-right: 28px;
+}
+
+.boleta > p {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    margin-top: 12px;
+    margin-bottom: 12px;
+}
+
+.boleta > p strong {
+    color: var(--dark-wine);
+}
+
+.boleta h3 {
+    color: var(--dark-wine);
+    font-size: 1.15rem;
+    margin-top: 22px;
+    margin-bottom: 15px;
+}
+
+.boleta hr {
+    border: none;
+    border-top: 1px dashed var(--pale-oak);
+    margin-top: 20px;
+    margin-bottom: 20px;
+}
+
+/* Productos */
+
+.boleta-producto {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--soft-linen);
+    font-size: 0.95rem;
+}
+
+.boleta-producto span:first-child {
+    color: var(--granite);
+}
+
+.boleta-producto span:last-child {
+    color: var(--dark-wine);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Total */
+
+.boleta h3:last-of-type {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    margin-top: 15px;
+    margin-bottom: 20px;
+    background: var(--soft-linen);
+    border-radius: 8px;
+    color: var(--dark-wine);
+    font-size: 1.3rem;
+}
+
+/* Botón */
+
+.boleta button {
+    display: block;
+    width: calc(100% - 56px);
+    margin: 25px 28px 28px;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: var(--olive-leaf);
+    color: var(--porcelain);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.boleta button:hover {
+    background: var(--ebony);
+}
+
+/* Responsive */
+
+@media (max-width: 576px) {
+    #contenedor-boleta {
+        padding: 10px;
+    }
+
+    .boleta {
+        margin: 15px auto;
+    }
+
+    .boleta > p,
+    .boleta > h3,
+    .boleta > hr,
+    .boleta .boleta-producto {
+        margin-left: 18px;
+        margin-right: 18px;
+    }
+
+    .boleta button {
+        width: calc(100% - 36px);
+        margin: 20px 18px;
+    }
+
+    .boleta h2 {
+        font-size: 1.4rem;
+    }
+}
+
 
 
 /* =====================================================

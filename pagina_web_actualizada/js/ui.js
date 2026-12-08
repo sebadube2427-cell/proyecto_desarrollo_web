@@ -251,11 +251,11 @@ function crearFooter() {
 
 
 //crea tarjetas que muestran pedidos pasados para la pagina mispedidos
-function tarjetaPedido(pedidos) {
+
+function tarjetaPedido(pedidos,revisarBoleta) {
     const contenedor = document.getElementById("mispedidos");
     if (!contenedor) return;
 
-    // Si el usuario no tiene pedidos
     if (pedidos.length === 0) {
         contenedor.innerHTML = `
             <main class="mis-pedidos">
@@ -270,7 +270,6 @@ function tarjetaPedido(pedidos) {
         return;
     }
 
-    // crea una tarjeta por cada pedido
     const tarjetas = pedidos.map(pedido => {
 
         const fecha = new Date(pedido.fecha).toLocaleDateString("es-CL");
@@ -281,7 +280,6 @@ function tarjetaPedido(pedidos) {
             maximumFractionDigits: 0
         });
 
-        // crea el HTML para cada producto del pedido
         const productosHTML = pedido.productos.map(producto => {
             const precio = Number(producto.precio).toLocaleString("es-CL", {
                 style: "currency",
@@ -322,10 +320,15 @@ function tarjetaPedido(pedidos) {
 
                 <div>
                     <p>Dirección: ${pedido.direccion || "No especificada"}</p>
-
-
                 </div>
 
+                <button
+                    type="button"
+                    class="btn-revisar-boleta"
+                    data-id="${pedido._id}"
+                >
+                    Revisar boleta
+                </button>
                 <button
                     type="button"
                     id="cancelar-pedido"
@@ -333,12 +336,11 @@ function tarjetaPedido(pedidos) {
                 >
                     Solicitar anulación
                 </button>
-
+                <div id="contenedor-boleta"></div>
             </article>
         `;
     }).join("");
 
-    // Insertar todas las tarjetas en el HTML 
     contenedor.innerHTML = `
         <main class="mis-pedidos">
 
@@ -353,7 +355,15 @@ function tarjetaPedido(pedidos) {
 
         </main>
     `;
+
+    // Eventos para revisar las boletas
+    contenedor.querySelectorAll(".btn-revisar-boleta").forEach(boton => {
+        boton.addEventListener("click", () => {
+            revisarBoleta(boton.dataset.id);
+        });
+    });
 }
+
 //listener para el oton de cancelar pedido llamam a la funcion que solicita una anulacion en usuarios.js
 document.addEventListener("click", function(event) {
     const boton = event.target.closest("#cancelar-pedido");
@@ -419,6 +429,72 @@ function mostrarPedido(usuario, carrito) {
     `;
 }
 
+
+
+function mostrarBoleta(boleta) {
+
+    const contenedor = document.getElementById("contenedor-boleta");
+
+    if (!contenedor) {
+        console.error("No se encontró #contenedor-boleta");
+        return;
+    }
+
+    const productosHTML = boleta.productos.map(producto => {
+        const precio = Number(producto.precio).toLocaleString("es-CL", {
+            style: "currency",
+            currency: "CLP",
+            maximumFractionDigits: 0
+        });
+
+        return `
+            <div class="boleta-producto">
+                <span>${producto.nombre} x${producto.cantidad}</span>
+                <span>${precio}</span>
+            </div>
+        `;
+    }).join("");
+
+    const formatoPrecio = (valor) => Number(valor).toLocaleString("es-CL", {
+        style: "currency",
+        currency: "CLP",
+        maximumFractionDigits: 0
+    });
+
+    contenedor.innerHTML = `
+        <div class="boleta">
+
+            <h2>Boleta electrónica</h2>
+
+            <p><strong>Número:</strong> ${boleta.numero_boleta}</p>
+            <p><strong>Fecha:</strong> ${new Date(boleta.fecha_emision).toLocaleString("es-CL")}</p>
+
+            <hr>
+
+            <h3>Productos</h3>
+
+            ${productosHTML}
+
+            <hr>
+
+            <p>Dirección: ${boleta.direccion}</p>
+
+            <p>Subtotal: ${formatoPrecio(boleta.subtotal)}</p>
+            <p>IVA: ${formatoPrecio(boleta.iva)}</p>
+
+            <h3>Total: ${formatoPrecio(boleta.total)}</h3>
+
+            <p>Método de pago: ${boleta.metodo_pago}</p>
+
+            <button type="button" onclick="document.getElementById('contenedor-boleta').innerHTML = ''">
+                Cerrar boleta
+            </button>
+
+        </div>
+    `;
+}
+
+
 //funcion para reservas
 
 const fecha = document.getElementById("fecha");
@@ -458,5 +534,4 @@ if (fecha) {
 
 crearNavbar();
 crearFooter();
-tarjetaPedido();
 document.addEventListener("DOMContentLoaded", cargarProductos);

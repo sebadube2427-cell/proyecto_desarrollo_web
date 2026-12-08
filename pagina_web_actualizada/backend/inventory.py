@@ -4,7 +4,7 @@ import secrets
 from vault_client import obtener_secreto
 from datetime import datetime, timezone
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 from fastapi import (
     FastAPI,
     Request,

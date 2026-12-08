@@ -372,13 +372,8 @@ async function crearPedido() {
         if (!respuesta.ok) {
             throw new Error(resultado.detail || "No se pudo crear el pedido.");
         }
-
-        // Pedido creado correctamente
-        localStorage.removeItem("carrito");
-
-        alert("¡Tu pedido se ha realizado correctamente!");
-
-        window.location.href = "mispedidos.html";
+        mostrarTarjetaPago(resultado.id, resultado.total);
+        
 
     } catch (error) {
         console.error("Error al crear el pedido:", error);
@@ -391,10 +386,125 @@ async function crearPedido() {
 
 // Escuchar el botón de confirmar pedido
 document.addEventListener("click", function(event) {
+
     if (event.target.closest("#confirmarPedido")) {
         crearPedido();
     }
+
+    if (event.target.closest("#confirmarPago")) {
+        realizarPago();
+    }
+
 });
+
+function mostrarTarjetaPago(orderId, total) {
+
+    const contenedor = document.getElementById("contenidoPedido");
+
+    if (!contenedor) {
+        console.error("No se encontró el contenedor #contenidoPedido");
+        return;
+    }
+
+    const totalFormato = Number(total).toLocaleString("es-CL", {
+        style: "currency",
+        currency: "CLP",
+        maximumFractionDigits: 0
+    });
+
+    const tarjeta = document.createElement("div");
+
+    tarjeta.id = "tarjeta-pago";
+
+    tarjeta.innerHTML = `
+        <div class="tarjeta-pago">
+
+            <h3>Finalizar compra</h3>
+
+            <p>Total a pagar: <strong>${totalFormato}</strong></p>
+
+            <label for="metodoPago">Selecciona método de pago:</label>
+
+            <select id="metodoPago" required>
+                <option value="" disabled selected>
+                    Seleccionar método
+                </option>
+                <option value="transferencia">Transferencia</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="efectivo">Efectivo</option>
+            </select>
+
+            <button
+                type="button"
+                id="confirmarPago"
+                data-id="${orderId}"
+            >
+                Pagar
+            </button>
+
+        </div>
+    `;
+
+    document.getElementById("tarjeta-pago")?.remove();
+
+    contenedor.appendChild(tarjeta);
+}
+
+
+async function realizarPago() {
+
+    const boton = document.getElementById("confirmarPago");
+
+    const orderId = boton.dataset.id;
+    const metodoPago = document.getElementById("metodoPago").value;
+
+    if (!metodoPago) {
+        alert("Debes seleccionar un método de pago.");
+        return;
+    }
+
+    boton.disabled = true;
+
+    try {
+
+        const respuesta = await fetch(`${API_URL_USERS}/payments/${orderId}`, {
+            method: "POST",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                metodo_pago: metodoPago
+            })
+        });
+        const data = await respuesta.json();
+
+        if (!respuesta.ok) {
+            throw new Error(
+                data.detail || "No se pudo procesar el pago."
+            );
+        }
+        
+        // Pago exitoso
+        localStorage.removeItem("carrito");
+        window.location.href = "mispedidos.html";
+
+        // Eliminar tarjeta de pago
+        document.getElementById("tarjeta-pago").remove();
+
+        // Mostrar boleta generada por el backend
+        mostrarBoleta(data.boleta);
+
+        console.log("Pago realizado:", data);
+
+    } catch (error) {
+
+        console.error("Error al realizar el pago:", error);
+        alert(error.message);
+
+        boton.disabled = false;
+    }
+}
 
 
 
