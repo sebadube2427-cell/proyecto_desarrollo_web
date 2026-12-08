@@ -339,56 +339,37 @@ if (botonPedido) {
 
 
 
-// funcion que manda el pedido al backend
-async function crearPedido() {
-    const carrito = obtenerCarrito();
+async function crearPedido(carrito) {
 
-    if (carrito.length === 0) {
-        alert("Tu carrito está vacío.");
-        return;
+    const respuesta = await fetch("http://127.0.0.1:8000/api/orders", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            productos: carrito.map(producto => ({
+                producto_id: producto.producto_id,
+                cantidad: producto.cantidad
+            }))
+        })
+    });
+
+    const resultado = await respuesta.json();
+
+    if (!respuesta.ok) {
+        throw new Error(resultado.detail || "No se pudo crear el pedido.");
     }
 
-    const boton = document.getElementById("confirmarPedido");
-    boton.disabled = true;
-    boton.textContent = "Procesando pedido...";
-
-    try {
-        const respuesta = await fetch("http://127.0.0.1:8000/api/orders", {
-            method: "POST",
-            credentials: "include",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                productos: carrito.map(producto => ({
-                    producto_id: producto.producto_id,
-                    cantidad: producto.cantidad
-                }))
-            })
-        });
-
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(resultado.detail || "No se pudo crear el pedido.");
-        }
-        mostrarTarjetaPago(resultado.id, resultado.total);
-        
-
-    } catch (error) {
-        console.error("Error al crear el pedido:", error);
-        alert(error.message);
-
-        boton.disabled = false;
-        boton.textContent = "Confirmar pedido";
-    }
+    return resultado;
 }
 
-// Escuchar el botón de confirmar pedido
+
+// "Confirmar pedido" ahora solo muestra la tarjeta de pago
 document.addEventListener("click", function(event) {
 
     if (event.target.closest("#confirmarPedido")) {
-        crearPedido();
+        mostrarTarjetaPago();
     }
 
     if (event.target.closest("#confirmarPago")) {
@@ -397,7 +378,8 @@ document.addEventListener("click", function(event) {
 
 });
 
-function mostrarTarjetaPago(orderId, total) {
+
+function mostrarTarjetaPago() {
 
     const contenedor = document.getElementById("contenidoPedido");
 
@@ -405,6 +387,18 @@ function mostrarTarjetaPago(orderId, total) {
         console.error("No se encontró el contenedor #contenidoPedido");
         return;
     }
+
+    const carrito = obtenerCarrito();
+
+    if (carrito.length === 0) {
+        alert("Tu carrito está vacío.");
+        return;
+    }
+
+    const total = carrito.reduce(
+        (suma, producto) => suma + producto.precio * producto.cantidad,
+        0
+    );
 
     const totalFormato = Number(total).toLocaleString("es-CL", {
         style: "currency",
@@ -434,11 +428,7 @@ function mostrarTarjetaPago(orderId, total) {
                 <option value="efectivo">Efectivo</option>
             </select>
 
-            <button
-                type="button"
-                id="confirmarPago"
-                data-id="${orderId}"
-            >
+            <button type="button" id="confirmarPago">
                 Pagar
             </button>
 
@@ -448,25 +438,45 @@ function mostrarTarjetaPago(orderId, total) {
     document.getElementById("tarjeta-pago")?.remove();
 
     contenedor.appendChild(tarjeta);
+
+    // Evitar que se vuelva a apretar "Confirmar pedido"
+    const botonConfirmar = document.getElementById("confirmarPedido");
+    if (botonConfirmar) botonConfirmar.disabled = true;
 }
 
 
 async function realizarPago() {
 
     const boton = document.getElementById("confirmarPago");
-
-    const orderId = boton.dataset.id;
     const metodoPago = document.getElementById("metodoPago").value;
+    const carrito = obtenerCarrito();
 
     if (!metodoPago) {
         alert("Debes seleccionar un método de pago.");
         return;
     }
 
+    if (carrito.length === 0) {
+        alert("Tu carrito está vacío.");
+        return;
+    }
+
     boton.disabled = true;
+    boton.textContent = "Procesando pago...";
 
     try {
 
+        // 1. Crear el pedido solo si aún no se creó en un intento anterior
+        //    (así, si el pago falla y reintenta, no se duplica el pedido)
+        let orderId = boton.dataset.id;
+
+        if (!orderId) {
+            const pedido = await crearPedido(carrito);
+            orderId = pedido.id;
+            boton.dataset.id = orderId;
+        }
+
+        // 2. Registrar el pago
         const respuesta = await fetch(`${API_URL_USERS}/payments/${orderId}`, {
             method: "POST",
             credentials: "include",
@@ -477,25 +487,16 @@ async function realizarPago() {
                 metodo_pago: metodoPago
             })
         });
+
         const data = await respuesta.json();
 
         if (!respuesta.ok) {
-            throw new Error(
-                data.detail || "No se pudo procesar el pago."
-            );
+            throw new Error(data.detail || "No se pudo procesar el pago.");
         }
-        
-        // Pago exitoso
+
+        // 3. Pago exitoso
         localStorage.removeItem("carrito");
         window.location.href = "mispedidos.html";
-
-        // Eliminar tarjeta de pago
-        document.getElementById("tarjeta-pago").remove();
-
-        // Mostrar boleta generada por el backend
-        mostrarBoleta(data.boleta);
-
-        console.log("Pago realizado:", data);
 
     } catch (error) {
 
@@ -503,9 +504,9 @@ async function realizarPago() {
         alert(error.message);
 
         boton.disabled = false;
+        boton.textContent = "Pagar";
     }
 }
-
 
 
 
