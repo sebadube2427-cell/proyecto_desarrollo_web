@@ -134,11 +134,20 @@ El control de acceso se realiza en las capas superiores, mediante el Gateway y l
 
 Por lo tanto, la responsabilidad de este módulo es gestionar la conexión y facilitar el acceso a los datos, mientras que los controles de seguridad se aplican en los componentes que interactúan con las solicitudes de los usuarios.
 
-##Diagrama de componentes:
+## Diagrama de componentes:
 
 <img width="2144" height="2658" alt="mermaid-diagram" src="https://github.com/user-attachments/assets/90b4f6e2-021e-492d-9f7a-6e002c77f6b1" />
+Este diagrama representa la estructura lógica del sistema y la relación entre sus principales componentes. Se muestran el frontend, el API Gateway, los microservicios y los servicios externos de infraestructura, como MongoDB y HashiCorp Vault. También se representa la comunicación entre los servicios mediante solicitudes HTTP y la integración de GraphQL.
 
 
+## Diagrama de despliegue:
+<img width="1840" height="1424" alt="mermaid-diagram(1)" src="https://github.com/user-attachments/assets/261ac87f-6fdf-414f-8747-38f6f2325d94" />
+Este diagrama muestra cómo se distribuyen los distintos componentes del sistema dentro del entorno de ejecución. Se identifican los puertos utilizados por el frontend, el Gateway y cada microservicio, además de los servicios de MongoDB y HashiCorp Vault. También permite visualizar cómo se comunican entre sí los distintos componentes.
+
+
+## Diagrama de casos de uso: 
+<img width="1160" height="1464" alt="mermaid-diagram(2)" src="https://github.com/user-attachments/assets/a2c6d493-e384-4c09-9205-4761162284bc" />
+Este diagrama representa las principales funcionalidades que ofrece la aplicación y cómo interactúan con ella los distintos actores. Se consideran los roles de cliente, administrador y despachador, mostrando las operaciones disponibles para cada uno, desde la realización de pedidos hasta la gestión administrativa y el seguimiento de despachos.
 
 # 4. Instalación, configuración y ejecución del backend
 
@@ -530,10 +539,7 @@ curl.exe -X GET "http://127.0.0.1:8000/api/admin/orders" -b admin.txt
 
 ------------------------------------------------------------------------
 
-**Disclaimer:** La sección 4 fue creada utilizando la Inteligencia
-Artificial ChatGPT para facilitar comandos y una guía clara y
-estructurada de cómo ejecutar cada servicio del proyecto. La información
-fue revisada directamente por mí, se lo juro profe.
+
 
 <img width="752" height="407" alt="diagrama" src="https://github.com/user-attachments/assets/66e04dd5-1990-4d04-815e-8e818ac8296e" />
 
