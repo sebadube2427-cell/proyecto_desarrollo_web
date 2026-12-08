@@ -186,6 +186,9 @@ Posteriormente, instalar las siguientes librerías:
 ``` powershell
 pip install fastapi uvicorn httpx pymongo hvac pwdlib email-validator
 ```
+``` powershell
+pip install fastapi uvicorn httpx pymongo hvac pwdlib email-validator "strawberry-graphql[fastapi]"
+```
 
 Estas librerías cumplen las siguientes funciones:
 
@@ -209,6 +212,7 @@ Estas librerías cumplen las siguientes funciones:
 
   email-validator                     Validación de direcciones de correo
                                       electrónico mediante Pydantic.
+
   -----------------------------------------------------------------------
 
 ## 4.3. Configuración de variables de entorno
