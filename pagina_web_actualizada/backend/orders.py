@@ -197,7 +197,7 @@ async def get_my_orders(
 
 
 class OrderUpdate(BaseModel):
-    estado: Literal["entregado", "devuelto"]
+    estado: Literal["pagado", "devuelto"]
 
 
 @app.patch("/admin/orders/{pedido_id}")
@@ -244,8 +244,7 @@ async def update_order(
     # Validar transiciones según el rol
     if rol == "admin":
         transiciones = {
-            "pendiente": ["pagado"],
-            "pagado": ["devuelto"]
+            "pendiente": ["pagado", "devuelto"]
         }
 
     elif rol == "despachador":

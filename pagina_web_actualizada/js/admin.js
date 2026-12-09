@@ -12,11 +12,51 @@ const CLAVES_ADMIN = {
     usuario: "admin_user_id"
 };
 
-// Ajusta estas rutas si tu estructura de carpetas es diferente.
 const RUTAS_ADMIN = {
     login: "../html/login.html",
     perfil: "../html/perfil.html"
 };
+
+
+// ==========================================
+// FUNCIONES AUXILIARES
+// ==========================================
+
+// Evitar que los datos provenientes de MongoDB
+// puedan insertar código HTML o JavaScript.
+function escaparHTML(valor) {
+    return String(valor ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+}
+
+
+// Procesar respuestas del backend, incluso si no son JSON.
+async function obtenerRespuesta(respuesta) {
+    const texto = await respuesta.text();
+
+    if (!texto) return {};
+
+    try {
+        return JSON.parse(texto);
+    } catch {
+        return { detail: texto };
+    }
+}
+
+
+// Gestionar sesiones expiradas o sin autorización.
+function manejarSesionNoAutorizada() {
+
+    Object.values(CLAVES_ADMIN).forEach(clave => {
+        sessionStorage.removeItem(clave);
+    });
+
+    window.location.replace(RUTAS_ADMIN.login);
+}
 
 
 // ==========================================
@@ -31,19 +71,17 @@ async function consultarAdmin(endpoint, clave) {
     });
 
     if (respuesta.status === 401 || respuesta.status === 403) {
-        sessionStorage.clear();
-        window.location.replace(RUTAS_ADMIN.login);
-
+        manejarSesionNoAutorizada();
         throw new Error("La sesión ha expirado o no tienes autorización.");
     }
 
+    const datos = await obtenerRespuesta(respuesta);
+
     if (!respuesta.ok) {
         throw new Error(
-            `Error al consultar ${endpoint}: ${respuesta.status}`
+            datos.detail || `Error al consultar ${endpoint}: ${respuesta.status}`
         );
     }
-
-    const datos = await respuesta.json();
 
     sessionStorage.setItem(clave, JSON.stringify(datos));
 
@@ -51,8 +89,9 @@ async function consultarAdmin(endpoint, clave) {
 }
 
 
-// Obtener los últimos 50 pedidos
+// Obtener pedidos.
 async function cargarPedidosAdmin() {
+
     return consultarAdmin(
         "/admin/orders",
         CLAVES_ADMIN.pedidos
@@ -60,8 +99,9 @@ async function cargarPedidosAdmin() {
 }
 
 
-// Obtener las últimas 25 solicitudes pendientes
+// Obtener solicitudes.
 async function cargarSolicitudesAdmin() {
+
     return consultarAdmin(
         "/admin/solicitudes",
         CLAVES_ADMIN.solicitudes
@@ -69,8 +109,9 @@ async function cargarSolicitudesAdmin() {
 }
 
 
-// Obtener las ganancias de los últimos 30 días
+// Obtener ganancias.
 async function cargarGananciasAdmin() {
+
     return consultarAdmin(
         "/admin/ganancias",
         CLAVES_ADMIN.ganancias
@@ -79,36 +120,20 @@ async function cargarGananciasAdmin() {
 
 
 // ==========================================
-// CARGA Y REUTILIZACIÓN DE DATOS
+// CARGA DE DATOS ADMINISTRATIVOS
 // ==========================================
 
 async function cargarDatosAdmin() {
 
-    const consultas = [];
+    // Consultar siempre el backend al entrar al panel.
+    // Así evitamos utilizar información desactualizada.
+    await Promise.all([
+        cargarPedidosAdmin(),
+        cargarSolicitudesAdmin(),
+        cargarGananciasAdmin()
+    ]);
 
-    // Comprobar qué información falta en sessionStorage
-    if (!sessionStorage.getItem(CLAVES_ADMIN.pedidos)) {
-        consultas.push(cargarPedidosAdmin());
-    }
-
-    if (!sessionStorage.getItem(CLAVES_ADMIN.solicitudes)) {
-        consultas.push(cargarSolicitudesAdmin());
-    }
-
-    if (!sessionStorage.getItem(CLAVES_ADMIN.ganancias)) {
-        consultas.push(cargarGananciasAdmin());
-    }
-
-    // Si ya tenemos todo, no hacemos nuevas consultas
-    if (consultas.length === 0) {
-        console.log("Datos administrativos recuperados desde sessionStorage.");
-        return;
-    }
-
-    // Ejecutar únicamente las consultas necesarias
-    await Promise.all(consultas);
-
-    console.log("Datos administrativos cargados correctamente.");
+    console.log("Datos administrativos actualizados correctamente.");
 }
 
 
@@ -120,40 +145,25 @@ async function verificarSesionAdmin() {
 
     try {
 
-        console.log("Verificando sesión administrativa...");
-
         const respuesta = await fetch(`${API_URL_ADMIN}/introspect`, {
             method: "POST",
             credentials: "include"
         });
 
-        console.log("Estado HTTP introspect:", respuesta.status);
+        const sesion = await obtenerRespuesta(respuesta);
 
-        const texto = await respuesta.text();
+        if (
+            !respuesta.ok ||
+            !sesion.active ||
+            sesion.rol !== "admin"
+        ) {
+            console.error(
+                "Sesión no válida o el usuario no tiene rol admin.",
+                sesion
+            );
 
-        console.log("Respuesta original introspect:", texto);
-
-        const sesion = JSON.parse(texto);
-
-        console.log("Sesión recibida:", sesion);
-        console.log("¿Sesión activa?:", sesion.active);
-        console.log("Rol recibido:", sesion.rol);
-
-        if (!respuesta.ok) {
-            throw new Error(`Error HTTP ${respuesta.status}`);
-        }
-
-        if (!sesion.active) {
-            console.error("El backend indica que la sesión no está activa.");
             return false;
         }
-
-        if (sesion.rol !== "admin") {
-            console.error("El usuario no tiene rol admin:", sesion.rol);
-            return false;
-        }
-
-        console.log("Sesión administrativa validada correctamente.");
 
         return true;
 
@@ -180,6 +190,7 @@ function mostrarNavbarAdmin() {
 
     contenedor.innerHTML = `
         <nav class="navbar navbar-expand-lg navbar-dark navbar-admin">
+
             <div class="container-fluid">
 
                 <a class="navbar-brand" href="index.html">
@@ -203,31 +214,42 @@ function mostrarNavbarAdmin() {
                     <ul class="navbar-nav me-auto mb-2 mb-lg-0">
 
                         <li class="nav-item">
-                            <a class="nav-link ${paginaActual === "index.html" ? "active" : ""}"
-                               href="index.html">
+                            <a
+                                class="nav-link ${paginaActual === "index.html" ? "active" : ""}"
+                                href="index.html"
+                            >
                                 Dashboard
                             </a>
                         </li>
 
                         <li class="nav-item">
-                            <a class="nav-link ${paginaActual === "productos.html" ? "active" : ""}"
-                               href="productos.html">
+                            <a
+                                class="nav-link ${paginaActual === "productos.html" ? "active" : ""}"
+                                href="productos.html"
+                            >
                                 Productos
                             </a>
                         </li>
 
                         <li class="nav-item">
-                            <a class="nav-link ${paginaActual === "../html/index.html" ? "active" : ""}"
-                               href="../html/index.html">
-                                tienda principal
+                            <a
+                                class="nav-link"
+                                href="../html/index.html"
+                            >
+                                Tienda principal
                             </a>
                         </li>
+
                     </ul>
+
                 </div>
+
             </div>
+
         </nav>
     `;
 }
+
 
 // ==========================================
 // RESUMEN DEL DASHBOARD
@@ -237,10 +259,9 @@ function mostrarResumenDashboard() {
 
     const contenedor = document.getElementById("resumenDashboard");
 
-    // Si estamos en otra página administrativa, no hacemos nada
+    // Si estamos en otra página administrativa, no hacemos nada.
     if (!contenedor) return;
 
-    // Recuperar información desde sessionStorage
     const pedidos = JSON.parse(
         sessionStorage.getItem(CLAVES_ADMIN.pedidos) || "[]"
     );
@@ -253,7 +274,7 @@ function mostrarResumenDashboard() {
         sessionStorage.getItem(CLAVES_ADMIN.ganancias) || "{}"
     );
 
-    // Calcular cantidad de pedidos según su estado
+    // Calcular cantidad de pedidos según su estado.
     const pedidosPreparacion = pedidos.filter(
         pedido => pedido.estado === "preparacion"
     ).length;
@@ -262,47 +283,64 @@ function mostrarResumenDashboard() {
         pedido => pedido.estado === "pendiente"
     ).length;
 
-    const solicitudesPendientes = solicitudes.length;
+    const solicitudesPendientes = Array.isArray(solicitudes)
+        ? solicitudes.length
+        : 0;
 
-    const ganancias = datosGanancias.ganancias || 0;
+    const ganancias = Number(datosGanancias.ganancias) || 0;
 
-    // Formatear ganancias como moneda chilena
-    const gananciasFormateadas = new Intl.NumberFormat("es-CL", {
-        style: "currency",
-        currency: "CLP",
-        maximumFractionDigits: 0
-    }).format(ganancias);
-
-    // Crear tarjetas
     contenedor.innerHTML = `
         <div class="dashboard-grid">
 
             <div class="card dashboard-card">
                 <div class="card-body">
-                    <h6 class="dashboard-card-title">Ganancias del mes</h6>
-                    <h3 class="dashboard-value">${gananciasFormateadas}</h3>
-                    <p class="text-muted mb-0">Últimos 30 días</p>
+                    <h6 class="dashboard-card-title">
+                        Ganancias del mes
+                    </h6>
+
+                    <h3 class="dashboard-value">
+                        ${formatearMoneda(ganancias)}
+                    </h3>
+
+                    <p class="text-muted mb-0">
+                        Últimos 30 días
+                    </p>
                 </div>
             </div>
 
             <div class="card dashboard-card">
                 <div class="card-body">
-                    <h6 class="dashboard-card-title">Pedidos en preparación</h6>
-                    <h3 class="dashboard-value">${pedidosPreparacion}</h3>
+                    <h6 class="dashboard-card-title">
+                        Pedidos en preparación
+                    </h6>
+
+                    <h3 class="dashboard-value">
+                        ${pedidosPreparacion}
+                    </h3>
                 </div>
             </div>
 
             <div class="card dashboard-card">
                 <div class="card-body">
-                    <h6 class="dashboard-card-title">Pedidos pendientes</h6>
-                    <h3 class="dashboard-value">${pedidosPendientes}</h3>
+                    <h6 class="dashboard-card-title">
+                        Pedidos pendientes
+                    </h6>
+
+                    <h3 class="dashboard-value">
+                        ${pedidosPendientes}
+                    </h3>
                 </div>
             </div>
 
             <div class="card dashboard-card">
                 <div class="card-body">
-                    <h6 class="dashboard-card-title">Solicitudes pendientes</h6>
-                    <h3 class="dashboard-value">${solicitudesPendientes}</h3>
+                    <h6 class="dashboard-card-title">
+                        Solicitudes pendientes
+                    </h6>
+
+                    <h3 class="dashboard-value">
+                        ${solicitudesPendientes}
+                    </h3>
                 </div>
             </div>
 
@@ -311,7 +349,10 @@ function mostrarResumenDashboard() {
 }
 
 
-// Mostrar pedidos pendientes de pago
+// ==========================================
+// PEDIDOS PENDIENTES DE PAGO
+// ==========================================
+
 function mostrarPedidosPendientesPago() {
 
     const contenedor = document.getElementById("pedidos_pendientes_pago");
@@ -322,14 +363,14 @@ function mostrarPedidosPendientesPago() {
         sessionStorage.getItem(CLAVES_ADMIN.pedidos) || "[]"
     );
 
-    // Filtrar pedidos pendientes
+    // Filtrar pedidos pendientes.
     const pedidosPendientes = pedidos.filter(
         pedido => pedido.estado === "pendiente"
     );
 
     contenedor.innerHTML = "";
 
-    // Si no hay pedidos pendientes
+    // Si no existen pedidos pendientes.
     if (pedidosPendientes.length === 0) {
 
         contenedor.innerHTML = `
@@ -343,17 +384,30 @@ function mostrarPedidosPendientesPago() {
         return;
     }
 
-    // Crear una tarjeta por cada pedido
+    // Crear una tarjeta por cada pedido.
     pedidosPendientes.forEach(pedido => {
 
-        const productosHTML = pedido.productos.map(producto => `
+        const id = String(pedido._id || "");
+
+        const productos = Array.isArray(pedido.productos)
+            ? pedido.productos
+            : [];
+
+        const productosHTML = productos.map(producto => `
             <li class="list-group-item d-flex justify-content-between">
+
                 <span>
-                    ${producto.nombre} x${producto.cantidad}
+                    ${escaparHTML(producto.nombre)}
+                    x${escaparHTML(producto.cantidad)}
                 </span>
+
                 <span>
-                    ${formatearMoneda(producto.precio * producto.cantidad)}
+                    ${formatearMoneda(
+                        Number(producto.precio) *
+                        Number(producto.cantidad)
+                    )}
                 </span>
+
             </li>
         `).join("");
 
@@ -369,26 +423,36 @@ function mostrarPedidosPendientesPago() {
             <div class="card h-100 shadow-sm">
 
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <strong>Pedido #${pedido._id.slice(-6)}</strong>
+
+                    <strong>
+                        Pedido #${escaparHTML(id.slice(-6) || "Sin ID")}
+                    </strong>
+
                     <span class="badge bg-warning text-dark">
                         Pendiente de pago
                     </span>
+
                 </div>
 
                 <div class="card-body">
 
                     <p class="mb-2">
-                        <strong>Fecha:</strong> ${fecha}
+                        <strong>Fecha:</strong>
+                        ${escaparHTML(fecha)}
                     </p>
 
                     <p class="mb-2">
                         <strong>Dirección:</strong>
-                        ${pedido.direccion || "No especificada"}
+                        ${escaparHTML(
+                            pedido.direccion || "No especificada"
+                        )}
                     </p>
 
                     <p class="mb-2">
                         <strong>Observación:</strong>
-                        ${pedido.observacion || "Sin observaciones"}
+                        ${escaparHTML(
+                            pedido.observacion || "Sin observaciones"
+                        )}
                     </p>
 
                     <hr>
@@ -400,57 +464,110 @@ function mostrarPedidosPendientesPago() {
                     </ul>
 
                     <div class="d-flex justify-content-between align-items-center mb-3">
+
                         <strong>Total del pedido:</strong>
+
                         <strong class="fs-5">
                             ${formatearMoneda(pedido.total)}
                         </strong>
+
                     </div>
 
-                    <button
-                        class="btn btn-success w-100"
-                        onclick="confirmarPagoPedido('${pedido._id}', this)"
-                    >
-                        <i class="bi bi-check-circle me-2"></i>
-                        Confirmar pago
-                    </button>
+                    <div class="d-grid gap-2">
+
+                        <button
+                            type="button"
+                            class="btn btn-success"
+                            data-accion="pagado"
+                            data-id="${escaparHTML(id)}"
+                        >
+                            <i class="bi bi-check-circle me-2"></i>
+                            Marcar como pagado
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-outline-danger"
+                            data-accion="devuelto"
+                            data-id="${escaparHTML(id)}"
+                        >
+                            <i class="bi bi-arrow-return-left me-2"></i>
+                            Marcar como devuelto
+                        </button>
+
+                    </div>
 
                 </div>
+
             </div>
         `;
 
+        // Asociar eventos a los botones.
+        tarjeta.querySelectorAll("button[data-accion]").forEach(boton => {
+
+            boton.addEventListener("click", () => {
+
+                actualizarEstadoPedido(
+                    boton.dataset.id,
+                    boton.dataset.accion,
+                    boton
+                );
+
+            });
+
+        });
+
         contenedor.appendChild(tarjeta);
+
     });
 }
 
 
-// Formatear valores como pesos chilenos
-function formatearMoneda(valor) {
+// ==========================================
+// ACTUALIZAR ESTADO DE UN PEDIDO
+// ==========================================
 
-    return new Intl.NumberFormat("es-CL", {
-        style: "currency",
-        currency: "CLP",
-        maximumFractionDigits: 0
-    }).format(valor || 0);
-}
+async function actualizarEstadoPedido(pedidoId, nuevoEstado, boton) {
 
-async function confirmarPagoPedido(pedidoId, boton) {
+    const estadosPermitidos = ["pagado", "devuelto"];
+
+    if (!estadosPermitidos.includes(nuevoEstado)) {
+
+        alert("El estado solicitado no es válido.");
+
+        return;
+    }
+
+    const esPago = nuevoEstado === "pagado";
+
+    const accion = esPago
+        ? "marcar como pagado"
+        : "marcar como devuelto";
 
     const confirmar = confirm(
-        "¿Estás seguro de que deseas confirmar la devolucion de este pedido?"
+        `¿Estás seguro de que deseas ${accion} este pedido?`
     );
 
     if (!confirmar) return;
 
+    const textoOriginal = boton.innerHTML;
+
     try {
 
         boton.disabled = true;
+
         boton.innerHTML = `
-            <span class="spinner-border spinner-border-sm me-2"></span>
-            Confirmando...
+            <span
+                class="spinner-border spinner-border-sm me-2"
+                role="status"
+            ></span>
+
+            Actualizando...
         `;
 
+        // Actualizar pedido mediante el gateway.
         const respuesta = await fetch(
-            `${API_URL_ADMIN}/admin/orders/${pedidoId}`,
+            `${API_URL_ADMIN}/admin/orders/${encodeURIComponent(pedidoId)}`,
             {
                 method: "PATCH",
                 credentials: "include",
@@ -458,68 +575,105 @@ async function confirmarPagoPedido(pedidoId, boton) {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    estado: "devuelto"  // Cambiado a "devuelto" según la nueva definición del modelo
+                    estado: nuevoEstado
                 })
             }
         );
 
-        const resultado = await respuesta.json();
-
         if (respuesta.status === 401 || respuesta.status === 403) {
-            sessionStorage.clear();
-            window.location.replace(RUTAS_ADMIN.login);
+
+            manejarSesionNoAutorizada();
+
             return;
         }
 
+        const resultado = await obtenerRespuesta(respuesta);
+
         if (!respuesta.ok) {
+
             throw new Error(
-                resultado.detail || "No se pudo confirmar el pago."
+                resultado.detail ||
+                `No se pudo actualizar el pedido (${respuesta.status}).`
             );
+
         }
 
-        // Recuperar pedidos guardados
-        const pedidos = JSON.parse(
-            sessionStorage.getItem(CLAVES_ADMIN.pedidos) || "[]"
-        );
+        // Volver a consultar los pedidos y ganancias
+        // para mantener sessionStorage sincronizado con MongoDB.
+        await Promise.all([
+            cargarPedidosAdmin(),
+            cargarGananciasAdmin()
+        ]);
 
-        // Actualizar el estado del pedido correspondiente
-        const pedido = pedidos.find(
-            pedido => pedido._id === pedidoId
-        );
-
-        if (pedido) {
-            pedido.estado = "pagado";
-        }
-
-        // Guardar nuevamente los pedidos
-        sessionStorage.setItem(
-            CLAVES_ADMIN.pedidos,
-            JSON.stringify(pedidos)
-        );
-
-        // Actualizar ganancias desde el backend
-        sessionStorage.removeItem(CLAVES_ADMIN.ganancias);
-        await cargarGananciasAdmin();
-
-        // Volver a mostrar las secciones actualizadas
+        // Actualizar las secciones del panel.
         mostrarPedidosPendientesPago();
         mostrarResumenDashboard();
 
-        alert("El pago se confirmó correctamente.");
+        alert(
+            esPago
+                ? "El pedido se marcó como pagado correctamente."
+                : "El pedido se marcó como devuelto correctamente."
+        );
 
     } catch (error) {
 
-        console.error("Error al confirmar el pago:", error);
+        console.error("Error al actualizar el pedido:", error);
 
-        alert(error.message || "Ocurrió un error al confirmar el pago.");
+        alert(
+            error.message ||
+            "Ocurrió un error al actualizar el pedido."
+        );
 
         boton.disabled = false;
-        boton.innerHTML = `
-            <i class="bi bi-check-circle me-2"></i>
-            Confirmar pago
-        `;
+        boton.innerHTML = textoOriginal;
+
     }
 }
+
+
+// ==========================================
+// FUNCIONES PARA LOS BOTONES
+// ==========================================
+
+// Marcar pedido como pagado.
+async function confirmarPagoPedido(pedidoId, boton) {
+
+    return actualizarEstadoPedido(
+        pedidoId,
+        "pagado",
+        boton
+    );
+}
+
+
+// Marcar pedido como devuelto.
+async function devolverPedido(pedidoId, boton) {
+
+    return actualizarEstadoPedido(
+        pedidoId,
+        "devuelto",
+        boton
+    );
+}
+
+
+// ==========================================
+// FORMATEAR MONEDA
+// ==========================================
+
+function formatearMoneda(valor) {
+
+    return new Intl.NumberFormat("es-CL", {
+        style: "currency",
+        currency: "CLP",
+        maximumFractionDigits: 0
+    }).format(Number(valor) || 0);
+}
+
+
+// ==========================================
+// INICIALIZACIÓN
+// ==========================================
 
 document.addEventListener("DOMContentLoaded", async () => {
 
@@ -528,7 +682,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         const sesionValida = await verificarSesionAdmin();
 
         if (!sesionValida) {
+
             window.location.replace(RUTAS_ADMIN.login);
+
             return;
         }
 
@@ -542,8 +698,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     } catch (error) {
 
-        console.error("Error al inicializar el panel:", error);
+        console.error(
+            "Error al inicializar el panel:",
+            error
+        );
 
-        alert("No fue posible cargar toda la información del panel administrativo.");
+        alert(
+            "No fue posible cargar toda la información del panel administrativo."
+        );
+
     }
+
 });
